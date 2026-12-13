@@ -1,0 +1,94 @@
+rules_version = '2';
+
+// Paste into Firebase Console → Firestore → Rules, or: npm run deploy:rules
+//
+// Owner documents may use userId (Flutter), user_id (legacy), or user → users/{uid}.
+// Dashboard admins: custom claim dashboardAdmin (boolean or string "true") — see scripts/grant-dashboard-admin.mjs
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isDashboardAdmin() {
+      return signedIn() && (
+        request.auth.token.get('dashboardAdmin', false) == true ||
+        request.auth.token.get('dashboardAdmin', false) == 'true'
+      );
+    }
+
+    /** Existing document belongs to the signed-in Auth user. */
+    function resourceOwnedByAuth() {
+      return request.auth.uid == resource.data.get('userId', '')
+        || request.auth.uid == resource.data.get('user_id', '')
+        || resource.data.get('user', null)
+           == /databases/$(database)/documents/users/$(request.auth.uid);
+    }
+
+    /** Payload for create/update matches signed-in user. */
+    function newResourceOwnedByAuth() {
+      return request.auth.uid == request.resource.data.get('userId', '')
+        || request.auth.uid == request.resource.data.get('user_id', '')
+        || request.resource.data.get('user', null)
+           == /databases/$(database)/documents/users/$(request.auth.uid);
+    }
+
+    function canReadUserOwnedDoc() {
+      return signedIn() &&
+        (resourceOwnedByAuth() || isDashboardAdmin());
+    }
+
+    function takenStatusOwnedByAuth() {
+      return resourceOwnedByAuth();
+    }
+
+    function canReadTakenStatusDoc() {
+      return signedIn() &&
+        (takenStatusOwnedByAuth() || isDashboardAdmin());
+    }
+
+    function newTakenStatusOwnedByAuth() {
+      return newResourceOwnedByAuth();
+    }
+
+    match /users/{userId} {
+      allow read: if signedIn() && (request.auth.uid == userId || isDashboardAdmin());
+      allow write: if signedIn() && request.auth.uid == userId;
+    }
+
+    match /predictions/{predictionId} {
+      allow read: if canReadUserOwnedDoc();
+      allow create: if signedIn() && newResourceOwnedByAuth();
+      allow update, delete: if signedIn() && resourceOwnedByAuth();
+    }
+
+    match /medicines/{medicineId} {
+      allow read: if canReadUserOwnedDoc();
+      allow create: if signedIn() && newResourceOwnedByAuth();
+      allow update, delete: if signedIn() && resourceOwnedByAuth();
+    }
+
+    match /medicine_reminders/{medicineId} {
+      allow read: if canReadUserOwnedDoc();
+      allow create: if signedIn() && newResourceOwnedByAuth();
+      allow update, delete: if signedIn() && resourceOwnedByAuth();
+    }
+
+    match /medicine_taken_status/{statusId} {
+      allow read: if canReadTakenStatusDoc();
+      allow create: if signedIn() && newTakenStatusOwnedByAuth();
+      allow update, delete: if signedIn() && takenStatusOwnedByAuth();
+    }
+
+    match /config/{docId} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

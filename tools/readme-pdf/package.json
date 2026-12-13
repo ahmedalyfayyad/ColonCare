@@ -1,0 +1,11 @@
+{
+  "name": "coloncarefi-readme-pdf",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "pdf": "node generate-readme-pdf.mjs"
+  },
+  "devDependencies": {
+    "@mermaid-js/mermaid-cli": "^11.4.1"
+  }
+}
